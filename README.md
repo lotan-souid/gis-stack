@@ -240,7 +240,7 @@ web authentication of their own.
 
 See the [GeoServer domain access guide (Hebrew)](docs/GEOSERVER_DOMAIN_ACCESS_HE.md)
 for the deployment observed on 2026-10-23: HTTPS and SNI at the tunnel origin,
-trusted proxies, CSRF, the header-based Proxy Base URL, user resets on startup,
+trusted proxies, CSRF, the header-based Proxy Base URL, admin password on startup,
 and open checks. GeoServer 3.0.2 is selected in `.env.example`; this does not
 update an existing `.env`, Portainer environment, or running container.
 

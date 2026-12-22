@@ -70,7 +70,7 @@ Ignoring X-Forwarded-For from 192.168.0.101, not a trusted proxy
 docker compose up -d geoserver
 ```
 
-Compose יוצר מחדש את הקונטיינר כשהתצורה השתנתה. `docker compose restart geoserver` אינו טוען ערכי סביבה חדשים. לפני הפעלה מחדש יש להביא בחשבון את איפוס המשתמשים המתואר בסעיף הבא.
+Compose יוצר מחדש את הקונטיינר כשהתצורה השתנתה. `docker compose restart geoserver` אינו טוען ערכי סביבה חדשים. סיסמת המנהל מתעדכנת מ־`.env` בכל הפעלה, כמתואר בסעיף הבא.
 
 **בדיקת קריאה בלבד:** הצגת שני המשתנים ללא הדפסת סביבת הקונטיינר כולה או סודות:
 
@@ -80,13 +80,36 @@ docker compose exec -T geoserver printenv GEOSERVER_TRUSTED_PROXIES GEOSERVER_CS
 
 הפקודה משתמשת בשם השירות ואינה תלויה בשם קונטיינר כמו `gis-stack-geoserver-1`. [העברת משתני סביבה ב־Compose](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/) ו־[התנהגות restart](https://docs.docker.com/reference/cli/docker/compose/restart/).
 
-## איפוס משתמש המנהל וקובצי המשתמשים בהפעלה
+## סיסמת המנהל ושמירת משתמשים בהפעלה
 
-בפריסה שנבדקה, כאשר `GEOSERVER_ADMIN_USER` ו־`GEOSERVER_ADMIN_PASSWORD` מוגדרים, סקריפט ההפעלה מחליף את `security/usergroup/default/users.xml` ואת `security/role/default/roles.xml` בתבניות המקור, עם פרטי המנהל שמתקבלים מסביבת הקונטיינר. בלוג נצפו `USING USERS XML ORIGINAL` ו־`Successfully replaced`. [סקריפט עדכון פרטי הגישה של ה־image הרשמי](https://github.com/geoserver/docker/blob/master/update_credentials.sh).
+**עודכן ב־22 בדצמבר 2026, נבדק עם GeoServer `3.0.3`.**
 
-המשמעות: שינוי סיסמה בממשק, וכן משתמשים ותפקידים שנוצרו ב־default user/role services דרך הממשק, נדרסים בהפעלה הבאה שמריצה את הסקריפט. פעולת `up` שמפעילה או יוצרת מחדש את הקונטיינר יכולה להפעיל אותו; `up` שאינו משנה קונטיינר שכבר רץ אינו כשלעצמו הפעלה מחדש.
+כאשר `GEOSERVER_ADMIN_PASSWORD` מוגדר, סקריפט ההפעלה של ה־image הרשמי מחליף את `security/usergroup/default/users.xml` ואת `security/role/default/roles.xml` בתבניות המקור, וכך מוחק בכל הפעלה את כל המשתמשים והתפקידים האחרים. [סקריפט עדכון פרטי הגישה של ה־image הרשמי](https://github.com/geoserver/docker/blob/master/update_credentials.sh).
 
-**פתוח — מדיניות ניהול משתמשים:** האפשרות להסיר את שני משתני המנהל לאחר ההגדרה הראשונה דורשת החלטה ושינוי נפרד. ה־Compose הנוכחי מחייב `GEOSERVER_ADMIN_PASSWORD` באמצעות `${GEOSERVER_ADMIN_PASSWORD:?set GEOSERVER_ADMIN_PASSWORD}` ומעביר גם את שם המנהל. לכן מחיקתם מ־`.env` בלבד אינה נוהל ישים כרגע: בהיעדר מקור אחר לסיסמה, Compose יסרב לעלות. יש להחליט אם פרטי הגישה מנוהלים בסביבת הקונטיינר או במאגר המשתמשים המתמשך; מדריך זה אינו משנה את הבחירה.
+כדי למנוע זאת, השירות `geoserver` עולה דרך [`config/geoserver/entrypoint.sh`](../config/geoserver/entrypoint.sh):
+
+| מצב | התנהגות |
+| --- | --- |
+| data directory קיים | רק סיסמת המנהל מתעדכנת מ־`.env`; שאר המשתמשים והתפקידים נשמרים |
+| data directory חדש | ההגדרה הראשונית הרגילה של ה־image |
+| העדכון נכשל, או ששם המנהל לא קיים ב־`users.xml` | אזהרה בלוג; `users.xml` לא משתנה ו־GeoServer עולה |
+
+**שינוי סיסמת המנהל, גם אם נשכחה:** מעדכנים את `GEOSERVER_ADMIN_PASSWORD` ב־`.env` ומריצים:
+
+```bash
+docker compose up -d geoserver
+```
+
+- שינוי סיסמת המנהל בממשק יידרס בהפעלה הבאה; הסיסמה מנוהלת ב־`.env` בלבד.
+- שינוי `GEOSERVER_ADMIN_USER` אינו יוצר משתמש חדש בהתקנה קיימת.
+
+הסקריפט משתמש ב־`/opt/update_credentials.sh` של ה־image. לכן אחרי עדכון גרסה יש לוודא שהעדכון הצליח:
+
+```bash
+docker compose logs geoserver | grep entrypoint:
+```
+
+הפלט הצפוי כולל `other users and roles kept`. ההודעה `Successfully replaced` על `users.xml` בהתקנה קיימת מעידה שהמשתמשים נדרסו.
 
 לגבי `$` בסיסמאות: Compose מבצע אינטרפולציה בערכים לא מצוטטים או במירכאות כפולות ב־`.env`. `$$` הוא escape של Compose עבור סימן דולר מילולי; ערך בגרשיים יחידים ב־`.env` מטופל מילולית, ולכן אין להכפיל בו דולר אוטומטית. אין לשמור דוגמאות של סיסמאות אמיתיות בתיעוד או להדפיס `docker compose config` מלא עם סודות. [כללי `.env`](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/) ו־[escaping של דולר ב־Compose](https://docs.docker.com/reference/compose-file/interpolation/).
 
@@ -135,6 +158,6 @@ curl -sk -L -c /tmp/gs.txt -b /tmp/gs.txt --resolve geoserver.lion2024.work:443:
 | פתוח | לפי הבדיקה שנמסרה, GeoServer בוחר שירות לפי הבקשה גם כשהנתיב מסתיים ב־`/wms`: הפרמטר `service=WFS` מחזיר WFS, ובמקרה `service=WMS&SERVICE=WFS` הערך השני גבר. כל הגבלה ב־proxy חייבת להתייחס גם לפרמטרים ולכפילויות, ולא להסתמך רק על הנתיב; אין להסיק שכל גרסה תבחר תמיד באותו ערך כפול. |
 | פתוח | שכבות ההדגמה `spearfish`, `tasmania`, `ne:*`, `sf`, `tiger`, `nurc` עדיין טעונות לפי דיווח המפעיל; מומלץ להסירן במסגרת שינוי נפרד. |
 | פתוח | אם בוצע לאחרונה שדרוג מ־2.x ל־3.0.2, להשלים סקירת שינויי התנהגות ותאימות, ובפרט CSP ו־trusted proxies. |
-| פתוח | לבחור מדיניות לניהול משתמשים ותפקידים מול איפוס קובצי default בהפעלה ומשתנה סיסמת המנהל הנדרש ב־Compose. |
+| נפתר (22.12.2026) | איפוס משתמשים ותפקידים בהפעלה: רק סיסמת המנהל מתעדכנת מ־`.env`, והשאר נשמרים. |
 | לא נבדק | fallback של Proxy Base URL והתחברות לפי IP ללא כותרות forwarded. |
 | השערה, לא נבדק | האם Automatic HTTPS Rewrites של Cloudflare מסביר מדוע ההתחברות מבחוץ עבדה לפני תיקון Proxy Base URL. |
