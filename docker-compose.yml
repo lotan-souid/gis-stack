@@ -104,20 +104,14 @@ services:
   geoserver:
     <<: *common
     image: docker.osgeo.org/geoserver:${GEOSERVER_VERSION}
-    # Apply the .env admin password only on first start; otherwise the image
-    # overwrites users.xml/roles.xml on every start.
-    entrypoint:
-      - bash
-      - -c
-      - |
-        if [ -f /opt/geoserver_data/security/usergroup/default/users.xml ]; then
-          unset GEOSERVER_ADMIN_PASSWORD
-        fi
-        exec bash /opt/startup.sh
+    # Sets the admin password from .env on every start while keeping all other
+    # users and roles (the image alone would reset them). See the script.
+    entrypoint: ["bash", "/bootstrap/entrypoint.sh"]
     ports:
       - "${BIND_ADDR:-0.0.0.0}:${GEOSERVER_PORT}:8080"
     volumes:
       - ${DATA_DIR:-./data}/geoserver:/opt/geoserver_data/:Z
+      - ./config/geoserver:/bootstrap:ro
     environment:
       ROOT_WEBAPP_REDIRECT: "true"
       GEOSERVER_ADMIN_USER: "${GEOSERVER_ADMIN_USER}"
